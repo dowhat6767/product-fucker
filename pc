@@ -1,0 +1,275 @@
+local Players = game:GetService("Players")
+local HttpService = game:GetService("HttpService")
+
+local UIS = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local MarketplaceService = game:GetService("MarketplaceService")
+local LogService = game:GetService("LogService")
+local CoreGui = game:GetService("CoreGui")
+
+local lp = Players.LocalPlayer or Players.PlayerAdded:Wait()
+
+-- theme config
+local theme = {
+    bg = Color3.fromRGB(12, 12, 15),
+    surface = Color3.fromRGB(18, 18, 22),
+    surfaceHigh = Color3.fromRGB(25, 25, 30),
+    accent = Color3.fromRGB(160, 160, 255),
+    text = Color3.fromRGB(240, 240, 240),
+    muted = Color3.fromRGB(150, 150, 160),
+    border = Color3.fromRGB(50, 50, 80),
+    green = Color3.fromRGB(0, 200, 100),
+    red = Color3.fromRGB(200, 50, 50)
+}
+
+local font = Enum.Font.Arcade
+local tInfo = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+
+local function addStroke(obj, col, thick)
+    local s = Instance.new("UIStroke")
+    s.Color = col or theme.border
+    s.Thickness = thick or 1
+    s.Parent = obj
+    return s
+end
+
+local function tween(obj, props)
+    local t = TweenService:Create(obj, tInfo, props)
+    t:Play()
+    return t
+end
+
+local core = {
+    tabs = {},
+    active = nil,
+    save = {
+        auto = false,
+        crash = false,
+        cps = 1,
+        loops = {}
+    }
+}
+
+function core:saveData()
+    local data = {
+        AutoFire = self.save.auto,
+        CrashMode = self.save.crash,
+        CPS = self.save.cps,
+    }
+
+    pcall(function()
+        if writefile then
+            writefile("config.json", HttpService:JSONEncode(data))
+        end
+    end)
+end
+
+function core:loadData()
+    pcall(function()
+        if isfile and isfile("config.json") then
+            local data = HttpService:JSONDecode(readfile("config.json"))
+            if data then
+                self.save.auto = data.AutoFire or false
+                self.save.crash = data.CrashMode or false
+                self.save.cps = data.CPS or 1
+            end
+        end
+    end)
+end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "RecodeUI"
+gui.ResetOnSpawn = false
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Global
+gui.Parent = CoreGui
+
+local main = Instance.new("Frame")
+main.Size = UDim2.new(0, 600, 0, 400)
+main.Position = UDim2.new(0.5, -300, 0.5, -200)
+main.BackgroundColor3 = theme.bg
+main.BorderSizePixel = 0
+main.Parent = gui
+addStroke(main, theme.border, 1.5)
+
+-- drag
+do
+    local dragging, dragStart, startPos
+    main.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = true
+            dragStart = input.Position
+            startPos = main.Position
+        end
+    end)
+
+    UIS.InputChanged:Connect(function(input)
+        if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+            local delta = input.Position - dragStart
+            main.Position = UDim2.new(
+                startPos.X.Scale,
+                startPos.X.Offset + delta.X,
+                startPos.Y.Scale,
+                startPos.Y.Offset + delta.Y
+            )
+        end
+    end)
+
+    UIS.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = false
+        end
+    end)
+end
+
+-- sidebar
+local sidebar = Instance.new("Frame")
+sidebar.Size = UDim2.new(0, 160, 1, 0)
+sidebar.BackgroundColor3 = theme.surface
+sidebar.BorderSizePixel = 0
+sidebar.Parent = main
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0, 60)
+title.BackgroundTransparency = 1
+title.Text = "Utility Hub"
+title.TextColor3 = theme.accent
+title.TextSize = 18
+title.Font = font
+title.Parent = sidebar
+
+local nav = Instance.new("Frame")
+nav.Size = UDim2.new(1, -20, 1, -120)
+nav.Position = UDim2.new(0, 10, 0, 70)
+nav.BackgroundTransparency = 1
+nav.Parent = sidebar
+
+Instance.new("UIListLayout", nav).Padding = UDim.new(0, 5)
+
+local content = Instance.new("Frame")
+content.Size = UDim2.new(1, -170, 1, -20)
+content.Position = UDim2.new(0, 170, 0, 10)
+content.BackgroundTransparency = 1
+content.Parent = main
+
+-- tab system
+function core:switchTab(name)
+    if self.active == name then return end
+    self.active = name
+
+    for tName, data in pairs(self.tabs) do
+        local isActive = tName == name
+        data.Page.Visible = isActive
+
+        tween(data.Button, {
+            BackgroundTransparency = isActive and 0 or 1
+        })
+    end
+end
+
+function core:newTab(name)
+    local button = Instance.new("TextButton")
+    button.Size = UDim2.new(1, 0, 0, 36)
+    button.BackgroundTransparency = 1
+    button.Text = name
+    button.Font = font
+    button.TextColor3 = theme.muted
+    button.Parent = nav
+    addStroke(button)
+
+    local page = Instance.new("Frame")
+    page.Size = UDim2.new(1, 0, 1, 0)
+    page.BackgroundTransparency = 1
+    page.Visible = false
+    page.Parent = content
+
+    self.tabs[name] = {Button = button, Page = page}
+
+    button.MouseButton1Click:Connect(function()
+        self:switchTab(name)
+    end)
+
+    return page
+end
+
+-- tabs
+local home = core:newTab("Home")
+local listener = core:newTab("Listener")
+local settings = core:newTab("Settings")
+
+-- listener
+local scroll = Instance.new("ScrollingFrame")
+scroll.Size = UDim2.new(1, 0, 1, 0)
+scroll.BackgroundTransparency = 1
+scroll.ScrollBarThickness = 2
+scroll.Parent = listener
+
+Instance.new("UIListLayout", scroll).Padding = UDim.new(0, 5)
+
+local function addLog(msg)
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, 0, 0, 20)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = msg
+    lbl.TextColor3 = theme.text
+    lbl.Font = Enum.Font.RobotoMono
+    lbl.TextSize = 12
+    lbl.Parent = scroll
+end
+
+-- settings
+core:loadData()
+
+local auto = Instance.new("TextButton")
+auto.Size = UDim2.new(0, 200, 0, 40)
+auto.Text = "Auto: OFF"
+auto.Parent = settings
+addStroke(auto)
+
+auto.MouseButton1Click:Connect(function()
+    core.save.auto = not core.save.auto
+    auto.Text = core.save.auto and "Auto: ON" or "Auto: OFF"
+    core:saveData()
+end)
+
+local cps = Instance.new("TextBox")
+cps.Size = UDim2.new(0, 200, 0, 40)
+cps.Text = tostring(core.save.cps)
+cps.Parent = settings
+addStroke(cps)
+
+cps.FocusLost:Connect(function()
+    local n = tonumber(cps.Text)
+    if n then
+        core.save.cps = math.max(n, 1)
+        core:saveData()
+    end
+end)
+
+-- logs
+local NameCache = {}
+
+local function getName(id, sType)
+    if NameCache[id] then return NameCache[id] end
+
+    local n
+    pcall(function()
+        local info = MarketplaceService:GetProductInfo(id)
+        if info then n = info.Name end
+    end)
+
+    if n then NameCache[id] = n end
+    return n or "Unknown"
+end
+
+LogService.MessageOut:Connect(function(msg)
+    if tick() - os.clock() < 0.5 then return end
+    addLog(msg)
+end)
+
+UIS.InputBegan:Connect(function(input, gpe)
+    if not gpe and input.KeyCode == Enum.KeyCode.Delete then
+        main.Visible = not main.Visible
+    end
+end)
+
+core:switchTab("Home")
