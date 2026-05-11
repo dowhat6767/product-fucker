@@ -1,0 +1,199 @@
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local MarketplaceService = game:GetService("MarketplaceService")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+-- remove old UI
+if playerGui:FindFirstChild("ListenerUI") then
+    playerGui.ListenerUI:Destroy()
+end
+
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "ListenerUI"
+screenGui.ResetOnSpawn = false
+screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+screenGui.IgnoreGuiInset = true
+screenGui.Parent = playerGui
+
+local isMobile = UserInputService.TouchEnabled
+local autoSpeed = 100
+
+-- helpers
+local function stroke(parent, color, thickness)
+    local s = Instance.new("UIStroke")
+    s.Color = color or Color3.fromRGB(40, 40, 56)
+    s.Thickness = thickness or 1
+    s.Parent = parent
+    return s
+end
+
+local function corner(parent, radius)
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, radius or 10)
+    c.Parent = parent
+    return c
+end
+
+local function getTime()
+    return os.date("%H:%M:%S")
+end
+
+-- sizing
+local panelSize
+local fontScale = isMobile and 0.8 or 1
+local buttonHeight = isMobile and 36 or 28
+local titleBarHeight = isMobile and 44 or 52
+local footerHeight = isMobile and 44 or 50
+
+if isMobile then
+    panelSize = UDim2.new(0.9, 0, 0.7, 0)
+else
+    panelSize = UDim2.new(0, 760, 0, 520)
+end
+
+-- main panel
+local panel = Instance.new("Frame")
+panel.Size = panelSize
+panel.Position = isMobile
+    and UDim2.new(0.05, 0, 0.15, 0)
+    or UDim2.new(0.5, -panelSize.X.Offset/2, 0.5, -panelSize.Y.Offset/2)
+
+panel.BackgroundColor3 = Color3.fromRGB(10, 10, 12)
+panel.BorderSizePixel = 0
+panel.Parent = screenGui
+
+corner(panel, 16)
+stroke(panel, Color3.fromRGB(30, 30, 42), 1)
+
+-- title bar
+local titleBar = Instance.new("Frame")
+titleBar.Size = UDim2.new(1, 0, 0, titleBarHeight)
+titleBar.BackgroundColor3 = Color3.fromRGB(13, 13, 17)
+titleBar.BorderSizePixel = 0
+titleBar.Parent = panel
+
+corner(titleBar, 16)
+stroke(titleBar, Color3.fromRGB(22, 22, 31), 1)
+
+local titleText = Instance.new("TextLabel")
+titleText.Size = UDim2.new(1, -40, 1, 0)
+titleText.Position = UDim2.new(0, 12, 0, 0)
+titleText.BackgroundTransparency = 1
+titleText.Text = "Listener"
+titleText.TextColor3 = Color3.fromRGB(210, 210, 228)
+titleText.TextSize = 14 * fontScale
+titleText.Font = Enum.Font.GothamBold
+titleText.TextXAlignment = Enum.TextXAlignment.Left
+titleText.Parent = titleBar
+
+local clearBtn = Instance.new("TextButton")
+clearBtn.Size = UDim2.new(0, 76, 0, 30)
+clearBtn.Position = UDim2.new(1, -92, 0.5, -15)
+clearBtn.BackgroundColor3 = Color3.fromRGB(10, 10, 12)
+clearBtn.Text = "Clear"
+clearBtn.TextColor3 = Color3.fromRGB(255, 80, 80)
+clearBtn.TextSize = 11 * fontScale
+clearBtn.Font = Enum.Font.GothamBold
+clearBtn.Parent = titleBar
+
+corner(clearBtn, 8)
+stroke(clearBtn, Color3.fromRGB(80, 28, 28), 1)
+
+-- log area
+local logArea = Instance.new("ScrollingFrame")
+logArea.Size = UDim2.new(1, -12, 1, -(titleBarHeight + footerHeight + 10))
+logArea.Position = UDim2.new(0, 6, 0, titleBarHeight + 6)
+logArea.BackgroundTransparency = 1
+logArea.ScrollBarThickness = isMobile and 6 or 3
+logArea.Parent = panel
+
+local list = Instance.new("UIListLayout")
+list.Parent = logArea
+list.Padding = UDim.new(0, isMobile and 10 or 7)
+
+local empty = Instance.new("TextLabel")
+empty.Size = UDim2.new(1, 0, 0, 40)
+empty.BackgroundTransparency = 1
+empty.Text = "Waiting for events..."
+empty.TextColor3 = Color3.fromRGB(120, 120, 150)
+empty.Font = Enum.Font.Gotham
+empty.TextSize = 12 * fontScale
+empty.Parent = logArea
+
+local eventCount = 0
+
+local function addLog(label, id, sType)
+    empty.Visible = false
+    eventCount += 1
+
+    local entry = Instance.new("Frame")
+    entry.Size = UDim2.new(1, 0, 0, 38)
+    entry.BackgroundColor3 = Color3.fromRGB(17, 17, 24)
+    entry.Parent = logArea
+
+    corner(entry, 10)
+    stroke(entry, Color3.fromRGB(48, 46, 70), 1)
+
+    local text = Instance.new("TextLabel")
+    text.Size = UDim2.new(1, -60, 1, 0)
+    text.Position = UDim2.new(0, 10, 0, 0)
+    text.BackgroundTransparency = 1
+    text.Text = "[" .. label .. "] " .. tostring(id)
+    text.TextColor3 = Color3.fromRGB(220, 220, 240)
+    text.Font = Enum.Font.GothamBold
+    text.TextSize = 12 * fontScale
+    text.TextXAlignment = Enum.TextXAlignment.Left
+    text.Parent = entry
+
+    local run = Instance.new("TextButton")
+    run.Size = UDim2.new(0, 50, 0, buttonHeight)
+    run.Position = UDim2.new(1, -60, 0.5, -buttonHeight/2)
+    run.BackgroundColor3 = Color3.fromRGB(20, 20, 30)
+    run.Text = "Run"
+    run.TextColor3 = Color3.fromRGB(170, 165, 220)
+    run.TextSize = 11 * fontScale
+    run.Font = Enum.Font.GothamBold
+    run.Parent = entry
+
+    corner(run, 7)
+    stroke(run, Color3.fromRGB(55, 50, 85), 1)
+
+    run.MouseButton1Click:Connect(function()
+        pcall(function()
+            if sType == "Product" then
+                MarketplaceService:SignalPromptProductPurchaseFinished(player.UserId, id, true)
+            elseif sType == "Gamepass" then
+                MarketplaceService:SignalPromptGamePassPurchaseFinished(player, id, true)
+            elseif sType == "Purchase" then
+                MarketplaceService:SignalPromptPurchaseFinished(player.UserId, id, true)
+            end
+        end)
+    end)
+end
+
+-- hooks
+MarketplaceService.PromptProductPurchaseFinished:Connect(function(_, id)
+    addLog("Product", id, "Product")
+end)
+
+MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(_, id)
+    addLog("Gamepass", id, "Gamepass")
+end)
+
+MarketplaceService.PromptPurchaseFinished:Connect(function(_, id)
+    addLog("Purchase", id, "Purchase")
+end)
+
+-- clear
+clearBtn.MouseButton1Click:Connect(function()
+    for _, v in ipairs(logArea:GetChildren()) do
+        if v:IsA("Frame") then v:Destroy() end
+    end
+    eventCount = 0
+    empty.Visible = true
+end)
+
+empty.Visible = true
